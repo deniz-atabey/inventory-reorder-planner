@@ -5,6 +5,8 @@ forecast per product, safety stock by product class, order quantities rounded to
 orders, and a ready purchase order per supplier, plus the products about to run out, the stock tying up
 cash, and the transfers between locations that save an order.
 
+**[Try the live app →](https://inventory-reorder-planner-cyqlkvlf4ef3arxxqouqqy.streamlit.app/)** (demo store built in, or upload your own files)
+
 ![Demo](docs/screenshots/demo.gif)
 
 Your best-seller may be about to run out while months of slow stock sit in the warehouse. A weekly reorder
