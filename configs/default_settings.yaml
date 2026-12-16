@@ -1,0 +1,36 @@
+# Default planning policy and insight thresholds. Every value can be changed in the app.
+
+currency: "£"
+
+policy:
+  service_level: {A: 0.98, B: 0.95, C: 0.90}   # chance of not running out before the next delivery
+  review_weeks: 1          # how often orders are placed (weekly)
+  order_cycle_weeks: 4     # an order covers this many weeks beyond lead time + review
+  default_lead_time_weeks: 4    # used when the product card has no lead time
+  default_lead_time_sd_weeks: 1
+  default_cost_ratio: 0.5       # unit cost = this x selling price when the card has no cost
+
+classification:
+  abc: {A: 0.80, B: 0.95}  # cumulative revenue share
+  xyz: {X: 0.5, Y: 1.0}    # coefficient of variation of weekly demand, last 52 weeks
+
+demand:
+  unusual_multiple: 10     # a sale > 10x the product's median sale ...
+  unusual_quantile: 0.99   # ... and above its 99th percentile counts at the 99th percentile
+  location_share_weeks: 26
+  backtest_weeks: 12
+  forecast_horizon_weeks: 104
+
+thresholds:
+  excess_cover_weeks: 26          # stock lasting longer than this: stop ordering
+  dead_stock_weeks: 12            # no sales for this long and stock on hand
+  transfer_high_cover_weeks: 8    # one location above this ...
+  transfer_low_cover_weeks: 2     # ... another below this: move stock instead of ordering
+  moq_excess_share: 0.40          # minimum order adds more than 40% to what is needed
+  forecast_bias_share: 0.35       # forecast off in one direction by more than 35% (A and B items)
+  season_change_share: 0.30       # next 8 weeks differ from the last 8 by more than 30%
+
+simulation:
+  weeks: 26
+  naive_every_weeks: 4      # the rule of thumb: every 4 weeks, order what sold in the last 4
+  start_cover_weeks: 6

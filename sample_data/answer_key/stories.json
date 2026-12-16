@@ -1,0 +1,50 @@
+{
+  "decision_date": "2011-12-05",
+  "products": 200,
+  "stories": {
+    "stockout_risk": {
+      "skus": [
+        "84879",
+        "82484"
+      ],
+      "planted": "A item, lead time 8 weeks, about 1 week of stock, nothing on order"
+    },
+    "excess_cover": {
+      "skus": [
+        "22851",
+        "20751",
+        "22744",
+        "22503",
+        "22832",
+        "22986"
+      ],
+      "planted": "C item with 35-60 weeks of stock"
+    },
+    "transfer": {
+      "skus": [
+        "22993",
+        "84945"
+      ],
+      "planted": "12 weeks of stock in North, none in South"
+    },
+    "moq_excess": {
+      "skus": [
+        "20725",
+        "21137"
+      ],
+      "planted": "minimum order = 20 weeks of demand, about 1 week of stock"
+    },
+    "dead_stock": {
+      "skus": [
+        "21658",
+        "22245",
+        "22519",
+        "21398",
+        "20902",
+        "21662"
+      ],
+      "planted": "real: no sales in the last 12 weeks; synthetic stock in Central"
+    }
+  },
+  "season": "real: weekly demand in Sep-Nov is 1.3-1.6x the yearly average; not planted"
+}
