@@ -40,7 +40,7 @@ LABELS = {
     "need": "Units needed", "order_qty": "Order quantity", "rounding_extra": "Extra from case/MOQ",
     "case_pack": "Case pack", "moq": "Minimum order", "unit_cost": "Unit cost", "unit_price": "Unit price",
     "order_value": "Order value", "arrival": "Expected delivery", "stock_value": "Stock value",
-    "excess_value": "Stock beyond 26 weeks (value)", "weeks_since_sale": "Weeks since last sale",
+    "excess_value": "Excess stock (value)", "weeks_since_sale": "Weeks since last sale",
     "stockout_risk": "Runs out before a delivery", "dead_stock": "Dead stock", "after_season": "Season ends before delivery",
     "severity": "Priority", "rule": "Rule", "finding": "What we found", "action": "What to do",
     "impact": "Money at stake", "impact_label": "Measured as", "location": "Location", "share": "Share of demand",
@@ -48,10 +48,10 @@ LABELS = {
     "from_cover_weeks": "Weeks of stock (from)", "to_cover_weeks": "Weeks of stock (to)", "revenue_52w": "Revenue, 52 weeks",
     "line_value": "Line total", "week": "Week", "policy": "Policy", "demand": "Demand", "served": "Served",
     "lost": "Lost", "lost_value": "Lost sales", "stock_value_avg": "Stock value (end of week)",
-    "fill_rate": "Demand served",
+    "fill_rate": "Demand served", "tied_up": "Capital tied up", "products": "Products",
 }
 MONEY = {"unit_cost", "unit_price", "order_value", "stock_value", "excess_value", "impact", "revenue_52w",
-         "lost_value", "stock_value_avg", "line_value"}
+         "lost_value", "stock_value_avg", "line_value", "tied_up"}
 INTS = {"on_hand", "committed", "on_order", "position", "safety_stock", "reorder_point", "order_up_to", "need",
         "order_qty", "rounding_extra", "case_pack", "moq", "sales_last_8w", "forecast_4w", "forecast_8w", "quantity",
         "weeks_since_sale", "demand", "served", "lost"}
@@ -66,6 +66,7 @@ PLAN_COLS = ["sku", "product_name", "category", "supplier", "abc_xyz", "service_
 
 
 def _money_fmt(cur: str) -> str:
+    cur = cur.replace('"', "")
     return f'"{cur}"#,##0.00;[Red]-"{cur}"#,##0.00'
 
 
@@ -138,8 +139,8 @@ def build_excel(result: Result, source_label: str = "Demo store") -> bytes:
             ("Order value this week", s["order_value"], money),
             ("Suppliers to order from", s["suppliers_to_order"], INT_FMT),
             ("Stock value (at cost)", s["stock_value"], money),
-            ("Stock beyond 26 weeks of demand", s["excess_value"], money),
-            ("Dead stock (no sales for 12+ weeks)", s["dead_stock_value"], money),
+            (f"Stock beyond {st['thresholds']['excess_cover_weeks']:g} weeks of demand", s["excess_value"], money),
+            (f"Dead stock (no sales for {st['thresholds']['dead_stock_weeks']:g}+ weeks)", s["dead_stock_value"], money),
             ("Transfers between locations", s["transfers"], INT_FMT),
             ("Median weeks of cover", s["median_cover"], DEC_FMT),
             ("Forecast error, last 12 weeks (WAPE)", s["wape"], PCT_FMT)]
@@ -156,12 +157,13 @@ def build_excel(result: Result, source_label: str = "Demo store") -> bytes:
         ws.cell(row=row, column=1, value=f"Policy test: the last {len(sim.weekly['week'].unique())} weeks "
                                          f"({sim.start:%d %b} - {sim.end:%d %b %Y}) replayed against real demand").font = BOLD
         row += 1
-        t = sim.summary.loc[["rule_of_thumb", "flat_same_stock", "tool"],
-                            ["fill_rate_all", "fill_rate_season", "lost_value_all", "lost_value_season",
-                             "avg_stock_value_all"]].reset_index()
+        cols = ["fill_rate_all", "fill_rate_season", "lost_value_all", "lost_value_season", "avg_stock_value_all"]
+        if len(sim.season_weeks) == 0:  # no peak-month weeks in the window: no separate peak columns
+            cols = [c for c in cols if not c.endswith("_season")]
+        t = sim.summary.loc[["rule_of_thumb", "flat_same_stock", "tool"], cols].reset_index()
         t["policy"] = t["policy"].map(POLICY_LABELS)
-        names = {"policy": "Policy", "fill_rate_all": "Demand served", "fill_rate_season": "Demand served, Sep-Nov",
-                 "lost_value_all": "Lost sales", "lost_value_season": "Lost sales, Sep-Nov",
+        names = {"policy": "Policy", "fill_rate_all": "Demand served", "fill_rate_season": f"Demand served, {sim.season_label}",
+                 "lost_value_all": "Lost sales", "lost_value_season": f"Lost sales, {sim.season_label}",
                  "avg_stock_value_all": "Average stock value"}
         for j, c in enumerate(t.columns, start=1):
             h = ws.cell(row=row, column=j, value=names[c])

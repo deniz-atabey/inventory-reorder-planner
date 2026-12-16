@@ -76,8 +76,11 @@ def season_profile(y: np.ndarray, woy: np.ndarray, upto: int, first: np.ndarray,
     Base profile: the product's category when the category has at least ``min_group``
     products and 60 weeks of history (so a Christmas item follows Christmas, not the
     store), otherwise the whole store. Products with 60 weeks of their own history
-    blend in their own profile half and half.
+    blend in their own profile half and half. With less than 60 weeks of history
+    there is no full season to measure (only trend and noise), so every factor is 1.
     """
+    if upto < OWN_PROFILE_WEEKS:
+        return np.ones((y.shape[0], 52))
     hist = y[:, :upto]
     store = _profile(hist.sum(axis=0, keepdims=True), woy[:upto])[0]
     out = np.tile(store, (y.shape[0], 1))

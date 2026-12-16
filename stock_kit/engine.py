@@ -89,6 +89,13 @@ def run(inputs: Inputs, settings: dict | None = None, run_simulation: bool = Tru
     if d.partial_week_dropped:
         notes.append(f"The last week of sales ({d.decision:%d %b %Y} onwards) is incomplete and was left out; "
                      f"the plan is for the week of {d.decision:%d %b %Y}.")
+    n_weeks = len(d.weeks)
+    if n_weeks < 26:
+        notes.append(f"Only {n_weeks} weeks of sales: forecasts follow the last few weeks and safety stock is wide. "
+                     "The plan firms up with 6 months of history.")
+    if n_weeks < forecast.OWN_PROFILE_WEEKS:
+        notes.append(f"{n_weeks} weeks of sales: a season needs more than a year of history to measure, so forecasts "
+                     "follow recent sales without a season.")
     unusual = d.lines[d.lines["unusual"]]
     if len(unusual):
         removed = (unusual["quantity"] - unusual["demand_qty"]).sum()
@@ -207,6 +214,9 @@ def run(inputs: Inputs, settings: dict | None = None, run_simulation: bool = Tru
     sim = None
     if run_simulation:
         sim = simulate.simulate(prep, d.weeks, skus, card.loc[skus], z, st)
+        if sim is None:
+            notes.append(f"The policy test replays past weeks and needs at least 38 weeks of sales "
+                         f"({n_weeks} here); it is skipped.")
 
     checks.append(("Weekly demand adds up to the cleaned sales lines",
                    bool(np.isclose(d.network.to_numpy().sum(), d.lines["demand_qty"].sum())),

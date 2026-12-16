@@ -43,3 +43,19 @@ def test_missing_card_gets_defaults_and_says_so():
     assert card.loc["A1", "unit_cost"] == 5.0
     assert card.loc["A1", "case_pack"] == 1
     assert notes and "No product card" in notes[0]
+
+
+def test_ambiguous_day_first_dates_are_read_as_neighbouring_days():
+    # 1-12 January written day-first: every value also fits month-first (Jan-Dec)
+    days = pd.date_range("2024-01-01", "2024-01-12")
+    body = "date,sku,quantity\n" + "".join(f"{d:%d/%m/%Y},A1,1\n" for d in days)
+    sales, _ = load_sales(body.encode())
+    assert sales["date"].min() == pd.Timestamp("2024-01-01")
+    assert sales["date"].max() == pd.Timestamp("2024-01-12")
+
+
+def test_ambiguous_month_first_dates_stay_month_first():
+    days = pd.date_range("2024-03-01", "2024-03-12")
+    body = "date,sku,quantity\n" + "".join(f"{d:%m/%d/%Y},A1,1\n" for d in days)
+    sales, _ = load_sales(body.encode())
+    assert sales["date"].max() == pd.Timestamp("2024-03-12")

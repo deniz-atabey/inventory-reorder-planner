@@ -1,5 +1,7 @@
 # Inventory Reorder Planner
 
+**English** · [Türkçe](README.tr.md)
+
 **What to order this week, how much, and from whom.** Upload your sales history and stock levels; get a
 forecast per product, safety stock by product class, order quantities rounded to case packs and minimum
 orders, and a ready purchase order per supplier, plus the products about to run out, the stock tying up
@@ -50,7 +52,8 @@ gap between them is what the forecast and the class-based safety stock add, not 
 **In the peak, it loses 35% less in sales** (£69,629 vs £106,489). The tool does not hold more stock over
 the period; it holds it at a different time, building up ahead of the peak (in Sep–Nov its average stock
 is £276,507 against £259,870, lower before). The rule of thumb holds half the stock and serves 63.5% of
-peak demand; it is shown because it is what many shops actually do.
+peak demand; it is shown because it is what many shops actually do. The peak months are a setting
+(Sep–Nov for this gift wholesaler), so the same test reads your own busy season.
 
 ![Policy test](docs/screenshots/policy_test.png)
 
@@ -105,13 +108,13 @@ you can change the type if it guessed wrong.
 
 | File | Needed | Columns |
 |---|---|---|
-| Sales history | yes | `date`, `sku`, `quantity`; optional `location`, `unit_price`, `order_id`. A Shopify *Orders* export works as it is. At least 6 months; two years lets it learn your season. |
+| Sales history | yes | `date`, `sku`, `quantity`; optional `location`, `unit_price`, `order_id`. A Shopify *Orders* export works as it is. At least 6 months; 60+ weeks lets it measure your season, 38+ weeks runs the policy test. |
 | Stock levels | for order quantities | `sku`, `on_hand`; optional `location`, `on_order`, `committed`. A Shopify *Inventory* export (On hand, Incoming, Committed) works as it is. |
 | Product card | optional | `sku`, `supplier`, `lead_time_weeks` or `lead_time_days`, `unit_cost`, `case_pack`, `moq`, `category` |
 
 Missing values get defaults (lead time 4 weeks, case pack 1, no MOQ, cost 50% of price) and the data check
 says which. With a sales file only, it still shows forecasts, safety stock and reorder points. Files are
-not stored. CSV, TSV, Excel and `.gz` are accepted; US and European number formats are both read.
+not stored. CSV, TSV, Excel and `.gz` are accepted; US and European number and date formats are both read.
 
 ![Upload](docs/screenshots/upload.png)
 
@@ -155,9 +158,9 @@ python scripts/download_data.py
 python scripts/prepare_demo.py
 ```
 
-Tests (`pip install -r requirements-dev.txt`): `pytest` runs 33 tests: readers and file detection, demand
-cleaning, policy math on hand-worked tables, case-pack and MOQ rounding, transfers, forecasts, the planted
-stories, the Excel workbook and the app.
+Tests (`pip install -r requirements-dev.txt`): `pytest` runs 37 tests: readers and file detection (including
+day-first dates), demand cleaning, policy math on hand-worked tables, case-pack and MOQ rounding, transfers, forecasts, the planted
+stories, short histories, the Excel workbook and the app.
 
 ## Project layout
 

@@ -41,7 +41,26 @@ class Simulation:
     start: pd.Timestamp
     end: pd.Timestamp
     flat_weeks: float         # K found for flat_same_stock
-    season_start: pd.Timestamp
+    season_start: pd.Timestamp | None   # first week of the peak months in the window (None: no such week)
+    season_weeks: pd.DatetimeIndex      # the weeks counted as peak
+    season_label: str                   # e.g. "Sep-Nov"
+
+
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def peak_label(months) -> str:
+    """[9, 10, 11] -> "Sep-Nov"; [11, 12, 1] -> "Nov-Jan"; [3, 7] -> "Mar, Jul"."""
+    ms = sorted({int(m) for m in months})
+    if not ms:
+        return "no peak months"
+    if len(ms) == 1:
+        return MONTHS[ms[0] - 1]
+    for start in ms:  # a run of consecutive months, possibly across the new year
+        run = [((start - 1 + i) % 12) + 1 for i in range(len(ms))]
+        if sorted(run) == ms:
+            return f"{MONTHS[run[0] - 1]}-{MONTHS[run[-1] - 1]}"
+    return ", ".join(MONTHS[m - 1] for m in ms)
 
 
 @dataclass
@@ -136,8 +155,9 @@ def simulate(prep: Prepared, weeks: pd.DatetimeIndex, skus: pd.Index, card: pd.D
     results["flat_same_stock"] = _run(c, flat(k_flat), start_cover)
 
     sim_weeks = weeks[c.start:]
-    season_start = pd.Timestamp(year=sim_weeks[-1].year, month=9, day=1)
-    season = sim_weeks >= season_start
+    peak = [int(m) for m in cfg.get("peak_months", [9, 10, 11])]
+    season = np.asarray(sim_weeks.month.isin(peak))
+    season_start = sim_weeks[season][0] if season.any() else None
     demand = y[:, c.start:]
     weekly, summary, by_product = [], [], {}
     for name in POLICIES:
@@ -149,15 +169,19 @@ def simulate(prep: Prepared, weeks: pd.DatetimeIndex, skus: pd.Index, card: pd.D
             "stock_value": (r["stock"] * c.cost[:, None]).sum(axis=0)}))
         row = {"policy": name}
         for part, mask in (("all", np.ones(n_weeks, bool)), ("season", season)):
+            if not mask.any():  # no peak week in the window: nothing to report for it
+                for m in ("fill_rate", "lost_units", "lost_value", "stockout_weeks", "avg_stock_value"):
+                    row[f"{m}_{part}"] = np.nan
+                continue
             d, sv = demand[:, mask], r["served"][:, mask]
             row[f"fill_rate_{part}"] = sv.sum() / d.sum() if d.sum() else 1.0
             row[f"lost_units_{part}"] = (d - sv).sum()
             row[f"lost_value_{part}"] = ((d - sv) * price[:, None]).sum()
             row[f"stockout_weeks_{part}"] = int(((d - sv) > 0.5).sum())
-            row[f"avg_stock_value_{part}"] = (r["stock"][:, mask] * c.cost[:, None]).sum(axis=0).mean() \
-                if mask.any() else 0.0
+            row[f"avg_stock_value_{part}"] = (r["stock"][:, mask] * c.cost[:, None]).sum(axis=0).mean()
         summary.append(row)
         with np.errstate(divide="ignore", invalid="ignore"):
             by_product[name] = np.where(demand.sum(axis=1) > 0, r["served"].sum(axis=1) / demand.sum(axis=1), np.nan)
     return Simulation(pd.concat(weekly, ignore_index=True), pd.DataFrame(summary).set_index("policy"),
-                      pd.DataFrame(by_product, index=skus), sim_weeks[0], sim_weeks[-1], k_flat, season_start)
+                      pd.DataFrame(by_product, index=skus), sim_weeks[0], sim_weeks[-1], k_flat, season_start,
+                      sim_weeks[season], peak_label(peak))

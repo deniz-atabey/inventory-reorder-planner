@@ -21,7 +21,7 @@ from stock_kit.forecast import METHOD_LABELS
 from stock_kit.loaders import load_card, load_sales, load_stock
 from stock_kit.readers import ReaderError
 from stock_kit.schema import load_settings
-from stock_kit.simulate import POLICY_LABELS
+from stock_kit.simulate import MONTHS, POLICY_LABELS
 
 ROOT = Path(__file__).parent
 DEMO_DIR = ROOT / "sample_data"
@@ -170,11 +170,15 @@ A Shopify *Inventory* export (On hand, Incoming, Committed per location) works a
         excess = st.slider("Stock counted as excess after (weeks)", 8, 52,
                            int(defaults["thresholds"]["excess_cover_weeks"]))
         currency = st.text_input("Currency symbol", defaults["currency"], max_chars=4)
+        peak = st.multiselect("Peak months, shown apart in the policy test", list(range(1, 13)),
+                              default=defaults["simulation"]["peak_months"], format_func=lambda m: MONTHS[m - 1],
+                              help="Your busy season. The demo store, a gift wholesaler, peaks before Christmas.")
     settings = load_settings()
     settings["policy"]["service_level"] = sl
     settings["policy"]["order_cycle_weeks"] = cycle
     settings["thresholds"]["excess_cover_weeks"] = excess
     settings["currency"] = currency
+    settings["simulation"]["peak_months"] = sorted(peak)
     settings_json = json.dumps(settings, sort_keys=True)
 
 st.title("Inventory Reorder Planner")
@@ -356,8 +360,6 @@ if "Stock health" in tabs:
             st.plotly_chart(charts.abc_xyz_matrix(plan, "stock_value", cur), width="stretch")
         idle = plan[(plan["excess_value"] > 0) | plan["dead_stock"]].copy()
         idle["tied_up"] = idle["excess_value"].where(~idle["dead_stock"], idle["stock_value"])
-        report.LABELS.setdefault("tied_up", "Capital tied up")
-        report.MONEY.add("tied_up")
         st.markdown(f"**Capital tied up: {len(idle)} products, {money(idle['tied_up'].sum(), cur)}**")
         st.dataframe(styled(table(idle.sort_values("tied_up", ascending=False).reset_index(),
                                   ["sku", "product_name", "abc_xyz", "on_hand", "cover_weeks", "weeks_since_sale",
@@ -394,15 +396,22 @@ if "Policy test" in tabs:
             f"The last **{len(sim.weekly['week'].unique())} weeks** ({sim.start:%d %b} – {sim.end:%d %b %Y}) replayed "
             "with your real demand. Each week the tool only sees the weeks before it, re-picks the forecast method "
             "and orders; deliveries arrive after each product's lead time; demand without stock is lost.")
+        has_peak = len(sim.season_weeks) > 0
+
+        def in_peak(row):
+            return f"{row['fill_rate_season']:.1%} in {sim.season_label}" if has_peak else None
+
         m = st.columns(3)
-        m[0].metric("Demand served, this tool", f"{tool['fill_rate_all']:.1%}",
-                    f"{tool['fill_rate_season']:.1%} in the season" if sim.season_start >= sim.start else None,
+        m[0].metric("Demand served, this tool", f"{tool['fill_rate_all']:.1%}", in_peak(tool),
                     delta_color="off", delta_arrow="off")
-        m[1].metric("Same stock, flat 4-week average", f"{flat['fill_rate_all']:.1%}",
-                    f"{flat['fill_rate_season']:.1%} in the season", delta_color="off", delta_arrow="off")
-        m[2].metric("Reorder last month's sales", f"{rule['fill_rate_all']:.1%}",
-                    f"{rule['fill_rate_season']:.1%} in the season", delta_color="off", delta_arrow="off")
-        st.plotly_chart(charts.simulation_fill(sim.weekly, sim.season_start), width="stretch")
+        m[1].metric("Same stock, flat 4-week average", f"{flat['fill_rate_all']:.1%}", in_peak(flat),
+                    delta_color="off", delta_arrow="off")
+        m[2].metric("Reorder last month's sales", f"{rule['fill_rate_all']:.1%}", in_peak(rule),
+                    delta_color="off", delta_arrow="off")
+        if not has_peak:
+            st.caption(f"The replayed weeks contain no {sim.season_label} weeks, so there is no separate peak figure. "
+                       "Set your busy months under Planning settings.")
+        st.plotly_chart(charts.simulation_fill(sim.weekly, sim.season_weeks, sim.season_label), width="stretch")
         a, b = st.columns(2)
         with a:
             st.markdown("**Lost sales** (demand that found no stock, at selling price)")
@@ -410,11 +419,12 @@ if "Policy test" in tabs:
         with b:
             st.markdown("**Average stock value** (at cost)")
             st.plotly_chart(charts.simulation_bars(sm, "avg_stock_value_all", "Average stock", cur), width="stretch")
+        timing = (" The tool holds that stock at a different time: it builds up ahead of the peak (average in "
+                  f"{sim.season_label} {cur}{tool['avg_stock_value_season']:,.0f} vs "
+                  f"{cur}{flat['avg_stock_value_season']:,.0f}).") if has_peak else ""
         st.caption("The middle policy holds the same average stock value as the tool over the whole period but sizes "
                    "it on a flat 4-week average, so the gap between them is what the forecast and the class-based "
-                   "safety stock add, not more money in stock. The tool holds that stock at a different time: "
-                   f"it builds up ahead of the peak (average in the season {cur}{tool['avg_stock_value_season']:,.0f} "
-                   f"vs {cur}{flat['avg_stock_value_season']:,.0f}).")
+                   "safety stock add, not more money in stock." + timing)
 
 with tabs["Forecast accuracy"]:
     acc = plan.groupby("method_label").agg(products=("product_name", "count"), wape=("wape", "median"))
@@ -422,7 +432,6 @@ with tabs["Forecast accuracy"]:
     a, b = st.columns([1.25, 1])
     with a:
         st.markdown("**Method picked per product** (lowest backtest error wins)")
-        report.LABELS.setdefault("products", "Products")
         st.dataframe(styled(table(acc, ["method_label", "products", "wape"]), cur), hide_index=True,
                      width="stretch")
     with b:

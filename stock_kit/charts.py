@@ -153,20 +153,29 @@ def supplier_orders(po: pd.DataFrame, currency: str = "£") -> go.Figure:
     return _layout(fig, height=max(220, 50 * len(g) + 60), legend=False)
 
 
-def simulation_fill(weekly: pd.DataFrame, season_start: pd.Timestamp | None = None) -> go.Figure:
-    """Share of weekly demand served from stock, one line per policy."""
+def simulation_fill(weekly: pd.DataFrame, season_weeks=None, season_label: str = "Peak season") -> go.Figure:
+    """Share of weekly demand served from stock, one line per policy; peak weeks shaded."""
     fig = go.Figure()
+    lowest = 1.0
     for name in ("rule_of_thumb", "flat_same_stock", "tool"):
         w = weekly[weekly["policy"] == name]
-        fig.add_trace(go.Scatter(x=w["week"], y=w["served"] / w["demand"], name=POLICY_NAMES[name], mode="lines",
+        rate = (w["served"] / w["demand"].where(w["demand"] > 0)).fillna(1.0)
+        lowest = min(lowest, float(rate.min()))
+        fig.add_trace(go.Scatter(x=w["week"], y=rate, name=POLICY_NAMES[name], mode="lines",
                                  line=dict(color=POLICY_COLORS[name], width=2.5 if name == "tool" else 2),
                                  hovertemplate="Week of %{x|%d %b}: %{y:.0%} of demand served<extra>"
                                  + POLICY_NAMES[name] + "</extra>"))
-    if season_start is not None:
-        fig.add_vrect(x0=season_start, x1=weekly["week"].max(), fillcolor=ORANGE, opacity=0.05, line_width=0)
-        fig.add_annotation(x=season_start, y=0, yref="paper", text="Peak season", showarrow=False,
-                           xanchor="left", yanchor="bottom", font=dict(color=MUTED, size=12))
-    fig.update_yaxes(title="Demand served from stock", tickformat=".0%", range=[0.4, 1.02])
+    if season_weeks is not None and len(season_weeks):
+        weeks = pd.DatetimeIndex(sorted(season_weeks))
+        runs = (weeks.to_series().diff() != pd.Timedelta(weeks=1)).cumsum()
+        for i, (_, run) in enumerate(weeks.to_series().groupby(runs.to_numpy())):
+            fig.add_vrect(x0=run.iloc[0] - pd.Timedelta(days=3), x1=run.iloc[-1] + pd.Timedelta(days=3),
+                          fillcolor=ORANGE, opacity=0.05, line_width=0)
+            if i == 0:
+                fig.add_annotation(x=run.iloc[0], y=0, yref="paper", text=f"Peak: {season_label}", showarrow=False,
+                                   xanchor="left", yanchor="bottom", font=dict(color=MUTED, size=12))
+    floor = min(0.4, np.floor((lowest - 0.05) * 10) / 10)
+    fig.update_yaxes(title="Demand served from stock", tickformat=".0%", range=[max(floor, 0), 1.02])
     return _layout(fig)
 
 

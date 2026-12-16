@@ -183,9 +183,10 @@ def _prepare_dates(s: pd.Series) -> pd.Series:
 def parse_dates(s: pd.Series) -> pd.Series:
     """Parse date text in whichever common format the column uses (best format wins).
 
-    When every value is ambiguous (day and month both <= 12 with slashes),
-    month-first wins, the US convention; dotted dates (24.02.2026) are always
-    read day-first.
+    When every value is ambiguous (day and month both <= 12 with slashes), the
+    reading that puts the dates closest together wins: sales are recorded day
+    by day, so the right format gives neighbouring days and the wrong one gives
+    gaps of a month. Dotted dates (24.02.2026) are always read day-first.
     """
     text = clean_text(s)
     present = text.dropna()
@@ -199,7 +200,15 @@ def parse_dates(s: pd.Series) -> pd.Series:
         return pd.to_datetime(sample, format=fmt, errors="coerce").notna().mean()
 
     candidates = [f + tm for f in _ISO + _MONTH_FIRST + _DAY_FIRST for tm in _TIMES] + _NAMED
-    best = max(candidates, key=rate)
+    rates = {f: rate(f) for f in candidates}
+    top = max(rates.values())
+    tied = [f for f in candidates if rates[f] == top]
+    best = tied[0]
+    if len(tied) > 1 and top > 0:
+        def spread(fmt: str) -> float:
+            days = pd.to_datetime(sample, format=fmt, errors="coerce").dropna().drop_duplicates().sort_values()
+            return float(days.diff().dt.days.median()) if len(days) > 1 else 0.0
+        best = min(tied, key=spread)  # min keeps the first (month-first) on an exact tie
     parsed = pd.to_datetime(prepared, format=best, errors="coerce")
     if parsed.isna().any():  # mixed formats inside one column
         parsed = parsed.fillna(pd.to_datetime(prepared, format="mixed", errors="coerce"))

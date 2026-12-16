@@ -34,3 +34,4 @@ simulation:
   weeks: 26
   naive_every_weeks: 4      # the rule of thumb: every 4 weeks, order what sold in the last 4
   start_cover_weeks: 6
+  peak_months: [9, 10, 11]  # shown apart in the policy test (the demo store's busy season); 1 = January
